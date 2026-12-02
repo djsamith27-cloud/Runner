@@ -151,11 +151,11 @@ function pose(dt,t){
     var q=mParts;
     mw.position.y=rig.position.y-.15;
     mw.rotation.x=rig.rotation.x+up.rotation.x*.7;
-    q.Leg_L.rotation.x=-(hipL.rotation.x*.85+kneeL.rotation.x*.3);
-    q.Leg_R.rotation.x=-(hipR.rotation.x*.85+kneeR.rotation.x*.3);
-    q.Arm_L.rotation.x=-(armL.rotation.x+elbL.rotation.x*.3);
-    q.Arm_R.rotation.x=-(armR.rotation.x+elbR.rotation.x*.3);
-    q.Head.rotation.x=up.rotation.x*.7;
+    if(q.Leg_L)q.Leg_L.rotation.x=-(hipL.rotation.x*.85+kneeL.rotation.x*.3);
+    if(q.Leg_R)q.Leg_R.rotation.x=-(hipR.rotation.x*.85+kneeR.rotation.x*.3);
+    if(q.Arm_L)q.Arm_L.rotation.x=-(armL.rotation.x+elbL.rotation.x*.3);
+    if(q.Arm_R)q.Arm_R.rotation.x=-(armR.rotation.x+elbR.rotation.x*.3);
+    if(q.Head)q.Head.rotation.x=up.rotation.x*.7;
     if(q.Cloak)q.Cloak.rotation.x=(run?Math.sin(ph*2)*.04:Math.sin(t*2.6)*.04*heroBlend);
   }
 }
@@ -258,6 +258,7 @@ function loop(now){
   pl.position.set(px,py,pz);
   pl.rotation.z=(px-LANES[lane])*.12;
   mwTurn.rotation.y=lerp(Math.PI,-0.24,heroBlend);
+  rig.rotation.y=lerp(0,Math.PI-0.24,heroBlend);
   pose(dt,t);
   var cx=lerp(px*.6,px+.55,heroBlend),cy=lerp(3.6+py*.3,1.85,heroBlend),cz=lerp(pz+6.5,pz+3.15,heroBlend);
   var lx=lerp(px*.5,px,heroBlend),ly=lerp(1.2,1.02,heroBlend),lz=lerp(pz-8,pz,heroBlend);

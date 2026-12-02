@@ -76,7 +76,7 @@ class TempleShader {
                 if (!gl_FrontFacing) n = -n;
 
                 vec3 viewDir = normalize(uCameraPos - vWorldPos);
-                float ndotv = max(dot(n, viewDir), 0.0);
+                float ndotv = max(dot(n, viewDir), 0.0001);
 
                 // HemisphereLight(0xfff0d0, 0x5a3a1a, 0.9)
                 float hemiFactor = 0.5 * n.y + 0.5;
@@ -98,16 +98,16 @@ class TempleShader {
                 float shininess = mix(84.0, 10.0, clamp(uRoughness, 0.05, 1.0));
                 vec3 halfSun = normalize(sunDir + viewDir);
                 vec3 halfFill = normalize(fillDir + viewDir);
-                float specSun = pow(max(dot(n, halfSun), 0.0), shininess);
-                float specFill = pow(max(dot(n, halfFill), 0.0), shininess * 0.6);
+                float specSun = pow(max(dot(n, halfSun), 0.0001), shininess);
+                float specFill = pow(max(dot(n, halfFill), 0.0001), shininess * 0.6);
 
-                float fresnel = pow(1.0 - ndotv, 3.0);
+                float fresnel = pow(max(1.0 - ndotv, 0.0001), 3.0);
                 vec3 metalTint = mix(vec3(1.0, 0.98, 0.94), uColor * 1.35 + vec3(0.35), uMetallic);
                 vec3 specular = metalTint * (specSun * 0.85 + specFill * 0.45) * (0.15 + uMetallic * 0.95);
                 vec3 metalSheen = metalTint * fresnel * uMetallic * 0.42;
 
                 // Golden-amber hero rim light around cape, hood, and armor edges
-                float rim = pow(1.0 - ndotv, 3.2) * uRimStrength;
+                float rim = pow(max(1.0 - ndotv, 0.0001), 3.2) * uRimStrength;
                 vec3 rimLight = vec3(1.0, 0.80, 0.38) * rim;
 
                 vec3 diffuseBase = uColor * mix(1.0, 0.72, uMetallic);

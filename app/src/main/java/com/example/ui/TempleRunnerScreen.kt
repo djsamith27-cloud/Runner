@@ -10,7 +10,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,12 +97,13 @@ fun TempleRunnerScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
-    val swipeThresholdPx = with(density) { 24.dp.toPx() }
+    val swipeThresholdPx = with(density) { 18.dp.toPx() }
     val focusRequester = remember { FocusRequester() }
 
     val glSurfaceView = remember {
         GLSurfaceView(context).apply {
             setEGLContextClientVersion(2)
+            preserveEGLContextOnPause = true
             setRenderer(TempleGlRenderer(context.applicationContext, viewModel.gameEngine))
             renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         }
@@ -155,34 +157,6 @@ fun TempleRunnerScreen(
                     }
                 } else false
             }
-            .pointerInput(hudState.phase) {
-                if (hudState.phase == GamePhase.RUNNING) {
-                    var totalDx = 0f
-                    var totalDy = 0f
-                    var triggered = false
-                    detectDragGestures(
-                        onDragStart = {
-                            totalDx = 0f
-                            totalDy = 0f
-                            triggered = false
-                        },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            if (triggered) return@detectDragGestures
-                            totalDx += dragAmount.x
-                            totalDy += dragAmount.y
-                            if (maxOf(abs(totalDx), abs(totalDy)) >= swipeThresholdPx) {
-                                triggered = true
-                                if (abs(totalDx) > abs(totalDy)) {
-                                    if (totalDx < 0f) viewModel.moveLeft() else viewModel.moveRight()
-                                } else {
-                                    if (totalDy < 0f) viewModel.jump() else viewModel.slide()
-                                }
-                            }
-                        }
-                    )
-                }
-            }
     ) {
         // 3D OpenGL ES Viewport
         AndroidView(
@@ -191,6 +165,41 @@ fun TempleRunnerScreen(
                 .fillMaxSize()
                 .testTag("temple_gl_canvas")
         )
+
+        // Touch swipe gesture layer placed above AndroidView so GLSurfaceView never swallows swipes
+        if (hudState.phase == GamePhase.RUNNING) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val startPos = down.position
+                            var triggered = false
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: event.changes.firstOrNull()
+                                    ?: break
+                                if (!triggered) {
+                                    val dx = change.position.x - startPos.x
+                                    val dy = change.position.y - startPos.y
+                                    if (maxOf(abs(dx), abs(dy)) >= swipeThresholdPx) {
+                                        triggered = true
+                                        if (abs(dx) > abs(dy)) {
+                                            if (dx < 0f) viewModel.moveLeft() else viewModel.moveRight()
+                                        } else {
+                                            if (dy < 0f) viewModel.jump() else viewModel.slide()
+                                        }
+                                    }
+                                }
+                                change.consume()
+                                if (!change.pressed) break
+                            }
+                        }
+                    }
+            )
+        }
 
         // Top HUD Bar
         HudBar(
