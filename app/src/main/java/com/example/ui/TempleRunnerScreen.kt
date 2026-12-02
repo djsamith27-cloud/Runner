@@ -1,11 +1,16 @@
 package com.example.ui
 
 import android.opengl.GLSurfaceView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +20,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,14 +35,25 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,6 +93,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.CustomAssetsState
+import com.example.game.BiomeType
 import com.example.game.GamePhase
 import com.example.render.TempleGlRenderer
 import com.example.ui.theme.TempleCoinGold
@@ -94,17 +113,34 @@ fun TempleRunnerScreen(
     modifier: Modifier = Modifier
 ) {
     val hudState by viewModel.hudState.collectAsStateWithLifecycle()
+    val customState by viewModel.customAssetsState.collectAsStateWithLifecycle()
+    val pickerError by viewModel.pickerError.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { 18.dp.toPx() }
     val focusRequester = remember { FocusRequester() }
 
+    val bgPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = { uri -> uri?.let { viewModel.onCustomBackgroundPicked(it) } }
+    )
+    val glbPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { uri -> uri?.let { viewModel.onCustomCharacterPicked(it) } }
+    )
+
     val glSurfaceView = remember {
         GLSurfaceView(context).apply {
             setEGLContextClientVersion(2)
             preserveEGLContextOnPause = true
-            setRenderer(TempleGlRenderer(context.applicationContext, viewModel.gameEngine))
+            setRenderer(
+                TempleGlRenderer(
+                    context = context.applicationContext,
+                    gameEngine = viewModel.gameEngine,
+                    customAssets = viewModel.customAssets
+                )
+            )
             renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         }
     }
@@ -201,17 +237,64 @@ fun TempleRunnerScreen(
             )
         }
 
-        // Top HUD Bar
-        HudBar(
-            distanceMeters = hudState.distanceMeters,
-            coins = hudState.coins,
-            bestScore = hudState.bestScore,
+        // Top HUD Bar + Biome Badge + Boss Health Bar
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        )
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            HudBar(
+                distanceMeters = hudState.distanceMeters,
+                coins = hudState.coins,
+                bestScore = hudState.bestScore,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (hudState.phase == GamePhase.RUNNING) {
+                Spacer(modifier = Modifier.height(8.dp))
+                BiomeBadge(biome = hudState.biome)
+
+                AnimatedVisibility(
+                    visible = hudState.bossActive,
+                    enter = fadeIn() + scaleIn(initialScale = 0.92f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.92f)
+                ) {
+                    BossHealthBar(
+                        level = hudState.bossLevel,
+                        hp = hudState.bossHp,
+                        maxHp = hudState.bossMaxHp,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = hudState.showBossWarning,
+                    enter = fadeIn() + scaleIn(initialScale = 0.86f),
+                    exit = fadeOut()
+                ) {
+                    BossBanner(
+                        text = stringResource(R.string.boss_warning),
+                        accentColor = Color(0xFFFF6E40),
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = hudState.showBossDefeated,
+                    enter = fadeIn() + scaleIn(initialScale = 0.86f),
+                    exit = fadeOut()
+                ) {
+                    BossBanner(
+                        text = stringResource(R.string.boss_defeated),
+                        accentColor = Color(0xFF69F0AE),
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
+            }
+        }
 
         // Start & Game Over Menu Overlay
         AnimatedVisibility(
@@ -225,6 +308,19 @@ fun TempleRunnerScreen(
                 distanceMeters = hudState.distanceMeters,
                 coins = hudState.coins,
                 bestScore = hudState.bestScore,
+                customState = customState,
+                pickerError = pickerError,
+                onPickBackground = {
+                    viewModel.clearPickerError()
+                    bgPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                onPickCharacter = {
+                    viewModel.clearPickerError()
+                    glbPickerLauncher.launch(arrayOf("*/*"))
+                },
+                onResetCustom = { viewModel.resetCustomAssets() },
                 onPlayClick = { viewModel.startGame() }
             )
         }
@@ -312,11 +408,133 @@ private fun HudBadge(
 }
 
 @Composable
+private fun BiomeBadge(
+    biome: BiomeType,
+    modifier: Modifier = Modifier
+) {
+    val (labelRes, icon, tint) = when (biome) {
+        BiomeType.SUNSET -> Triple(R.string.biome_sunset, Icons.Rounded.WbSunny, TempleGold)
+        BiomeType.RAIN -> Triple(R.string.biome_rain, Icons.Rounded.WaterDrop, Color(0xFF64D8FF))
+        BiomeType.VOLCANO -> Triple(R.string.biome_volcano, Icons.Rounded.LocalFireDepartment, Color(0xFFFF7043))
+        BiomeType.SNOW -> Triple(R.string.biome_snow, Icons.Rounded.AcUnit, Color(0xFFB3E5FC))
+    }
+    val label = stringResource(labelRes)
+    Surface(
+        modifier = modifier.testTag("biome_badge"),
+        shape = RoundedCornerShape(20.dp),
+        color = TempleHudSurface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, tint.copy(alpha = 0.5f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White
+            )
+        }
+    }
+}
+
+@Composable
+private fun BossHealthBar(
+    level: Int,
+    hp: Int,
+    maxHp: Int,
+    modifier: Modifier = Modifier
+) {
+    val targetFraction = (hp.toFloat() / maxHp.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(targetValue = targetFraction, label = "boss_hp")
+
+    Surface(
+        modifier = modifier
+            .widthIn(max = 320.dp)
+            .fillMaxWidth()
+            .testTag("boss_health_bar"),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xCC1E0E0A),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFF6E40))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = stringResource(R.string.boss_title),
+                        tint = Color(0xFFFF8A65),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "${stringResource(R.string.boss_title)} · Lv $level",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color(0xFFFFCCBC)
+                    )
+                }
+                Text(
+                    text = "$hp / $maxHp",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp),
+                color = Color(0xFFFF5252),
+                trackColor = Color(0x55FFFFFF)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BossBanner(
+    text: String,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.testTag("boss_banner"),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xD91A1008),
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, accentColor)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = accentColor,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+        )
+    }
+}
+
+@Composable
 private fun MenuOverlay(
     phase: GamePhase,
     distanceMeters: Int,
     coins: Int,
     bestScore: Int,
+    customState: CustomAssetsState,
+    pickerError: String?,
+    onPickBackground: () -> Unit,
+    onPickCharacter: () -> Unit,
+    onResetCustom: () -> Unit,
     onPlayClick: () -> Unit
 ) {
     val isGameOver = phase == GamePhase.GAME_OVER
@@ -486,7 +704,17 @@ private fun MenuOverlay(
                     lineHeight = 20.sp
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                CustomAssetsRow(
+                    customState = customState,
+                    pickerError = pickerError,
+                    onPickBackground = onPickBackground,
+                    onPickCharacter = onPickCharacter,
+                    onResetCustom = onResetCustom
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Button(
                     onClick = onPlayClick,
@@ -512,6 +740,107 @@ private fun MenuOverlay(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CustomAssetsRow(
+    customState: CustomAssetsState,
+    pickerError: String?,
+    onPickBackground: () -> Unit,
+    onPickCharacter: () -> Unit,
+    onResetCustom: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = onPickBackground,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (customState.hasCustomBackground) Color(0xFF69F0AE) else TempleStoneBorder
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("pick_bg_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Image,
+                    contentDescription = stringResource(R.string.btn_custom_bg),
+                    tint = if (customState.hasCustomBackground) Color(0xFF69F0AE) else TempleGold,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = stringResource(
+                        if (customState.hasCustomBackground) R.string.custom_bg_active else R.string.btn_custom_bg
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White
+                )
+            }
+
+            OutlinedButton(
+                onClick = onPickCharacter,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (customState.hasCustomCharacter) Color(0xFF69F0AE) else TempleStoneBorder
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("pick_glb_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = stringResource(R.string.btn_custom_glb),
+                    tint = if (customState.hasCustomCharacter) Color(0xFF69F0AE) else TempleGold,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = stringResource(
+                        if (customState.hasCustomCharacter) R.string.custom_glb_active else R.string.btn_custom_glb
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White
+                )
+            }
+
+            if (customState.hasCustomBackground || customState.hasCustomCharacter) {
+                IconButton(
+                    onClick = onResetCustom,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("reset_custom_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.btn_reset_custom),
+                        tint = Color(0xFFFF8A65)
+                    )
+                }
+            }
+        }
+
+        if (pickerError != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = pickerError,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFFFF8A65),
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

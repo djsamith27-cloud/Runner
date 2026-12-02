@@ -11,4 +11,18 @@
     <string name="cd_coin_icon">Coins collected</string>
     <string name="cd_best_trophy">Best distance</string>
     <string name="cd_distance_icon">Distance run</string>
+    <string name="biome_sunset">Sunset Ruins</string>
+    <string name="biome_rain">Monsoon Storm</string>
+    <string name="biome_volcano">Volcanic Sanctum</string>
+    <string name="biome_snow">Frozen Summit</string>
+    <string name="boss_title">Temple Guardian</string>
+    <string name="boss_warning">BOSS BATTLE!</string>
+    <string name="boss_defeated">BOSS DEFEATED! +25</string>
+    <string name="btn_custom_bg">පසුබිම (BG)</string>
+    <string name="btn_custom_glb">Character (.glb)</string>
+    <string name="btn_reset_custom">Reset</string>
+    <string name="custom_bg_active">Custom BG ✓</string>
+    <string name="custom_glb_active">Custom GLB ✓</string>
+    <string name="error_invalid_glb">කරුණාකර වලංගු .glb ගොනුවක් තෝරන්න</string>
+    <string name="error_invalid_bg">පින්තූරය load කිරීමට නොහැකි විය</string>
 </resources>

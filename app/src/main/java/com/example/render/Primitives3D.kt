@@ -165,5 +165,62 @@ class MeshBuffer(
 
             return MeshBuffer(verts.toFloatArray(), inds.toShortArray())
         }
+
+        fun createSphere(radius: Float = 0.5f, stacks: Int = 10, slices: Int = 14): MeshBuffer {
+            val verts = ArrayList<Float>()
+            val inds = ArrayList<Short>()
+            for (i in 0..stacks) {
+                val phi = PI * i / stacks
+                val sinPhi = sin(phi).toFloat()
+                val cosPhi = cos(phi).toFloat()
+                for (j in 0..slices) {
+                    val theta = 2.0 * PI * j / slices
+                    val nx = (cos(theta) * sinPhi).toFloat()
+                    val ny = cosPhi
+                    val nz = (sin(theta) * sinPhi).toFloat()
+                    verts.add(nx * radius); verts.add(ny * radius); verts.add(nz * radius)
+                    verts.add(nx); verts.add(ny); verts.add(nz)
+                }
+            }
+            val row = slices + 1
+            for (i in 0 until stacks) {
+                for (j in 0 until slices) {
+                    val a = (i * row + j).toShort()
+                    val b = (a + row).toShort()
+                    val c = (a + 1).toShort()
+                    val d = (b + 1).toShort()
+                    inds.add(a); inds.add(b); inds.add(c)
+                    inds.add(c); inds.add(b); inds.add(d)
+                }
+            }
+            return MeshBuffer(verts.toFloatArray(), inds.toShortArray())
+        }
+
+        fun createCone(radius: Float = 0.3f, height: Float = 0.7f, segments: Int = 8): MeshBuffer {
+            val verts = ArrayList<Float>()
+            val inds = ArrayList<Short>()
+            fun addVertex(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float): Short {
+                val idx = (verts.size / 6).toShort()
+                verts.add(x); verts.add(y); verts.add(z)
+                verts.add(nx); verts.add(ny); verts.add(nz)
+                return idx
+            }
+            val tip = addVertex(0f, height, 0f, 0f, 1f, 0f)
+            val baseCenter = addVertex(0f, 0f, 0f, 0f, -1f, 0f)
+            val ring = ShortArray(segments + 1)
+            val baseRing = ShortArray(segments + 1)
+            for (i in 0..segments) {
+                val a = (2.0 * PI * i / segments).toFloat()
+                val nx = cos(a)
+                val nz = sin(a)
+                ring[i] = addVertex(nx * radius, 0f, nz * radius, nx * 0.85f, 0.45f, nz * 0.85f)
+                baseRing[i] = addVertex(nx * radius, 0f, nz * radius, 0f, -1f, 0f)
+            }
+            for (i in 0 until segments) {
+                inds.add(tip); inds.add(ring[i + 1]); inds.add(ring[i])
+                inds.add(baseCenter); inds.add(baseRing[i]); inds.add(baseRing[i + 1])
+            }
+            return MeshBuffer(verts.toFloatArray(), inds.toShortArray())
+        }
     }
 }
