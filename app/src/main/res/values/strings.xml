@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Temple Runner</string>
+    <string name="menu_title_start">Temple Runner</string>
+    <string name="menu_subtitle_start">දුවන්න, පැනන්න, පහළට රිංගන්න!</string>
+    <string name="menu_controls_hint">← → : lane මාරු කරන්න\n↑ / Space : පනින්න · ↓ : slide\nSwipe කරන්න</string>
+    <string name="btn_play">Play</string>
+    <string name="menu_title_game_over">Game Over</string>
+    <string name="btn_play_again">Play again</string>
+    <string name="hud_distance_format">%1$d m</string>
+    <string name="hud_best_format">Best %1$d</string>
+    <string name="cd_coin_icon">Coins collected</string>
+    <string name="cd_best_trophy">Best distance</string>
+    <string name="cd_distance_icon">Distance run</string>
+</resources>

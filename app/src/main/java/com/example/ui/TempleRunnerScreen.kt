@@ -1,0 +1,536 @@
+package com.example.ui
+
+import android.opengl.GLSurfaceView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.game.GamePhase
+import com.example.render.TempleGlRenderer
+import com.example.ui.theme.TempleCoinGold
+import com.example.ui.theme.TempleCoinRim
+import com.example.ui.theme.TempleEspresso
+import com.example.ui.theme.TempleGold
+import com.example.ui.theme.TempleGoldDeep
+import com.example.ui.theme.TempleHudSurface
+import com.example.ui.theme.TempleScrim
+import com.example.ui.theme.TempleStoneBorder
+import kotlin.math.abs
+
+@Composable
+fun TempleRunnerScreen(
+    viewModel: TempleViewModel,
+    modifier: Modifier = Modifier
+) {
+    val hudState by viewModel.hudState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { 24.dp.toPx() }
+    val focusRequester = remember { FocusRequester() }
+
+    val glSurfaceView = remember {
+        GLSurfaceView(context).apply {
+            setEGLContextClientVersion(2)
+            setRenderer(TempleGlRenderer(context.applicationContext, viewModel.gameEngine))
+            renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, glSurfaceView) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> glSurfaceView.onResume()
+                Lifecycle.Event.ON_PAUSE -> glSurfaceView.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(TempleEspresso)
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type == KeyEventType.KeyDown) {
+                    when (keyEvent.key) {
+                        Key.DirectionLeft, Key.A -> {
+                            viewModel.moveLeft(); true
+                        }
+                        Key.DirectionRight, Key.D -> {
+                            viewModel.moveRight(); true
+                        }
+                        Key.DirectionUp, Key.W, Key.Spacebar -> {
+                            viewModel.jump(); true
+                        }
+                        Key.DirectionDown, Key.S -> {
+                            viewModel.slide(); true
+                        }
+                        Key.Enter -> {
+                            if (hudState.phase != GamePhase.RUNNING) {
+                                viewModel.startGame(); true
+                            } else false
+                        }
+                        else -> false
+                    }
+                } else false
+            }
+            .pointerInput(hudState.phase) {
+                if (hudState.phase == GamePhase.RUNNING) {
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var triggered = false
+                    detectDragGestures(
+                        onDragStart = {
+                            totalDx = 0f
+                            totalDy = 0f
+                            triggered = false
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            if (triggered) return@detectDragGestures
+                            totalDx += dragAmount.x
+                            totalDy += dragAmount.y
+                            if (maxOf(abs(totalDx), abs(totalDy)) >= swipeThresholdPx) {
+                                triggered = true
+                                if (abs(totalDx) > abs(totalDy)) {
+                                    if (totalDx < 0f) viewModel.moveLeft() else viewModel.moveRight()
+                                } else {
+                                    if (totalDy < 0f) viewModel.jump() else viewModel.slide()
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+    ) {
+        // 3D OpenGL ES Viewport
+        AndroidView(
+            factory = { glSurfaceView },
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("temple_gl_canvas")
+        )
+
+        // Top HUD Bar
+        HudBar(
+            distanceMeters = hudState.distanceMeters,
+            coins = hudState.coins,
+            bestScore = hudState.bestScore,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        )
+
+        // Start & Game Over Menu Overlay
+        AnimatedVisibility(
+            visible = hudState.phase != GamePhase.RUNNING,
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+            exit = fadeOut() + scaleOut(targetScale = 0.96f),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            MenuOverlay(
+                phase = hudState.phase,
+                distanceMeters = hudState.distanceMeters,
+                coins = hudState.coins,
+                bestScore = hudState.bestScore,
+                onPlayClick = { viewModel.startGame() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun HudBar(
+    distanceMeters: Int,
+    coins: Int,
+    bestScore: Int,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.widthIn(max = 680.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        HudBadge(modifier = Modifier.testTag("hud_distance")) {
+            Icon(
+                imageVector = Icons.Rounded.DirectionsRun,
+                contentDescription = stringResource(R.string.cd_distance_icon),
+                tint = TempleGold,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.hud_distance_format, distanceMeters),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    shadow = Shadow(color = Color.Black, offset = Offset(0f, 2f), blurRadius = 4f)
+                ),
+                color = Color.White
+            )
+        }
+
+        HudBadge(modifier = Modifier.testTag("hud_coins")) {
+            GoldCoinIcon(size = 18.dp)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = coins.toString(),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    shadow = Shadow(color = Color.Black, offset = Offset(0f, 2f), blurRadius = 4f)
+                ),
+                color = TempleCoinGold
+            )
+        }
+
+        HudBadge(modifier = Modifier.testTag("hud_best")) {
+            Icon(
+                imageVector = Icons.Rounded.EmojiEvents,
+                contentDescription = stringResource(R.string.cd_best_trophy),
+                tint = TempleGold,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.hud_best_format, bestScore),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    shadow = Shadow(color = Color.Black, offset = Offset(0f, 2f), blurRadius = 4f)
+                ),
+                color = Color.White
+            )
+        }
+    }
+}
+
+@Composable
+private fun HudBadge(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = TempleHudSurface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, TempleStoneBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun MenuOverlay(
+    phase: GamePhase,
+    distanceMeters: Int,
+    coins: Int,
+    bestScore: Int,
+    onPlayClick: () -> Unit
+) {
+    val isGameOver = phase == GamePhase.GAME_OVER
+
+    if (isGameOver) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            TempleScrim,
+                            Color(0xD2140A00)
+                        )
+                    )
+                )
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .background(
+                        color = Color(0x991B1208),
+                        shape = RoundedCornerShape(24.dp)
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = TempleStoneBorder,
+                        shape = RoundedCornerShape(24.dp)
+                    )
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = stringResource(R.string.menu_title_game_over),
+                    style = MaterialTheme.typography.displayMedium,
+                    color = TempleGold,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.testTag("game_over_summary")
+                ) {
+                    Text(
+                        text = "$distanceMeters m  ·  ",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White
+                    )
+                    GoldCoinIcon(size = 18.dp)
+                    Text(
+                        text = " $coins  ·  Best $bestScore",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0x660E0700),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.menu_controls_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.88f),
+                        textAlign = TextAlign.Center,
+                        lineHeight = 22.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Button(
+                    onClick = onPlayClick,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TempleGold,
+                        contentColor = TempleGoldDeep
+                    ),
+                    modifier = Modifier
+                        .height(54.dp)
+                        .widthIn(min = 190.dp)
+                        .testTag("play_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.btn_play_again),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                }
+            }
+        }
+    } else {
+        // READY state: keep the center clear so the 3D Doctor Doom character is showcased cleanly
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color(0x66140A00),
+                        0.28f to Color.Transparent,
+                        0.62f to Color.Transparent,
+                        1.0f to Color(0xCC140A00)
+                    )
+                )
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 20.dp, vertical = 18.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.menu_title_start),
+                style = MaterialTheme.typography.displayMedium.copy(
+                    shadow = Shadow(color = Color.Black, offset = Offset(0f, 3f), blurRadius = 8f)
+                ),
+                color = TempleGold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 56.dp)
+            )
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .background(
+                        color = Color(0xB81B1208),
+                        shape = RoundedCornerShape(22.dp)
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = TempleStoneBorder,
+                        shape = RoundedCornerShape(22.dp)
+                    )
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = stringResource(R.string.menu_subtitle_start),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.95f),
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = stringResource(R.string.menu_controls_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.84f),
+                    textAlign = TextAlign.Center,
+                    lineHeight = 20.sp
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Button(
+                    onClick = onPlayClick,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TempleGold,
+                        contentColor = TempleGoldDeep
+                    ),
+                    modifier = Modifier
+                        .height(52.dp)
+                        .widthIn(min = 190.dp)
+                        .testTag("play_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.btn_play),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoldCoinIcon(
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    val cd = stringResource(R.string.cd_coin_icon)
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .semantics { contentDescription = cd }
+    ) {
+        val r = this.size.minDimension / 2f
+        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+        drawCircle(color = TempleCoinGold, radius = r, center = center)
+        drawCircle(
+            color = TempleCoinRim,
+            radius = r - 1.5f,
+            center = center,
+            style = Stroke(width = 2.5f)
+        )
+        drawCircle(
+            color = Color(0xFFFFF2A6),
+            radius = r * 0.38f,
+            center = Offset(center.x - r * 0.2f, center.y - r * 0.2f)
+        )
+    }
+}

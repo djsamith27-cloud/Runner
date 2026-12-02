@@ -1,0 +1,8 @@
+{
+  "name": "Temple Runner",
+  "description": "Endless 3D temple runner game with three lanes, jump and slide obstacles, coin collection, and persistent high score.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
